@@ -81,11 +81,18 @@ export class GameStore {
 }
 
 /** 遊んだ回の控え（今日の復習・記録と推移で使う。新しいものから2000回まで） */
+const playHooks = [];
+/** 遊んだ回を控えた時に呼ぶ関数（今日の復習が、外した問題を拾う） */
+export function onPlay(fn) { playHooks.push(fn); }
+
 export function addPlay(record) {
   const list = store.get('history', []);
   const arr = Array.isArray(list) ? list : [];
   arr.push(record);
   store.set('history', arr.slice(-2000));
+  for (const fn of playHooks) {
+    try { fn(record); } catch (err) { console.warn(err); }
+  }
 }
 export function plays() {
   const list = store.get('history', []);

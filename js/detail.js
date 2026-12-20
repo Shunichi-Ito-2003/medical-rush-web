@@ -1,5 +1,5 @@
 // 「くわしく」：下から出る紙に、解説（なぜそうなるか・まとめ・つなげて覚える・図）を出す。並びは iPhone 版と同じ。
-import { bank, whysFor } from './bank.js';
+import { bank, whysFor, department } from './bank.js';
 import { rich, el } from './text.js';
 import { renderFigures, imageURL, openGallery, MISSING, UNSUPPORTED } from './images.js';
 
@@ -35,21 +35,29 @@ document.getElementById('sheetClose').addEventListener('click', () => {
 });
 wrap.addEventListener('click', (e) => { if (e.target === wrap) document.getElementById('sheetClose').click(); });
 
+let target = body; // 書き込む先（ふだんは「くわしく」の紙。用語ページ・今日の復習からも使う）
+
 function section(heading, fill) {
   const s = el('section', 'blk');
   s.appendChild(el('h3', '', heading));
   fill(s);
-  body.appendChild(s);
+  target.appendChild(s);
   return s;
 }
 
-function lines(box, list, small) {
+export function lines(box, list, small) {
   for (const line of list) rich(box, '・' + line, { className: small ? 'muted' : '' });
 }
 
 export function questionFigureNames(q) {
   if (Array.isArray(q.figures)) return q.figures;
   return q.image ? [q.image] : [];
+}
+
+export function anatomyInto(box, q) {
+  const keep = target;
+  target = box;
+  try { anatomy(q); } finally { target = keep; }
 }
 
 function anatomy(q) {
@@ -90,8 +98,12 @@ function whySections(q) {
   }
 }
 
+export function footerInto(box, q) {
+  box.appendChild(el('p', 'foot', (q.source || '') + '　答え：' + (q.basis || '') + '　解説：AI作成'));
+}
+
 function footer(q) {
-  body.appendChild(el('p', 'foot', (q.source || '') + '　答え：' + (q.basis || '') + '　解説：AI作成'));
+  target.appendChild(el('p', 'foot', (q.source || '') + '　答え：' + (q.basis || '') + '　解説：AI作成'));
 }
 
 function cardWhy(q, index) {
@@ -125,7 +137,7 @@ export function showCardDetail(card, onClose) {
   ans.append('正解は', el('b', '', card.ans ? '○' : '×'));
   top.appendChild(ans);
   if (card.note) rich(top, card.note);
-  body.appendChild(top);
+  target.appendChild(top);
   if (!q) return;
   const why = cardWhy(q, card.index);
   const deep = cardDeep(q, card.index);
@@ -177,7 +189,7 @@ export function showQuestionDetail(q, selection, onClose) {
     ul.appendChild(li);
   });
   top.appendChild(ul);
-  body.appendChild(top);
+  target.appendChild(top);
   if (q.explanation) section('なぜそうなるか', (s) => rich(s, q.explanation));
   if (q.summary.length) section('まとめ', (s) => lines(s, q.summary));
   if (q.deep) section('つなげて覚える', (s) => rich(s, q.deep));
@@ -187,3 +199,31 @@ export function showQuestionDetail(q, selection, onClose) {
 }
 
 export function letter(i) { return 'abcdefgh'[i] || String(i + 1); }
+
+/** 問題1問を、答えつきで box に並べる（用語ページの「この用語が出てくる問題」から開いた時） */
+export function questionInto(box, q) {
+  const keep = target;
+  target = box;
+  try {
+    const top = el('div', 'blk');
+    top.appendChild(el('p', 'muted', department(q)));
+    top.appendChild(el('p', 'ans', q.prompt));
+    const names = questionFigureNames(q);
+    if (names.length) { const f = el('div'); top.appendChild(f); renderFigures(f, names, { height: 220 }); }
+    const ul = el('ul', 'opts');
+    q.choices.forEach((text, i) => {
+      const isAnswer = q.answers.includes(i);
+      const li = el('li');
+      li.appendChild(el('span', 'm' + (isAnswer ? ' ok' : ''), isAnswer ? '●' : '・'));
+      li.appendChild(el('span', 't' + (isAnswer ? ' em' : ''), text + (isAnswer ? '（この問題の答え）' : '')));
+      ul.appendChild(li);
+    });
+    top.appendChild(ul);
+    target.appendChild(top);
+    if (q.explanation) section('なぜそうなるか', (s) => rich(s, q.explanation));
+    anatomy(q);
+    if (q.summary.length) section('まとめ', (s) => lines(s, q.summary));
+    if (q.deep) section('つなげて覚える', (s) => rich(s, q.deep));
+    footer(q);
+  } finally { target = keep; }
+}

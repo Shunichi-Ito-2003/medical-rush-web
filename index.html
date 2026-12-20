@@ -34,6 +34,7 @@
   <section class="screen title" id="scrRushTitle" hidden></section>
   <section class="screen game rush" id="scrRushGame" hidden></section>
   <section class="screen result" id="scrRushResult" hidden></section>
+  <section class="screen daily" id="scrReview" hidden></section>
 </div>
 
 <div class="sheet-wrap" id="sheet" hidden>
@@ -43,6 +44,17 @@
       <button class="sheet-close" id="sheetClose" type="button">閉じる</button>
     </header>
     <div class="sheet-body" id="sheetBody"></div>
+  </div>
+</div>
+
+<div class="sheet-wrap term-wrap" id="termView" hidden>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="termTitle">
+    <header class="sheet-bar">
+      <button class="term-back" id="termBack" type="button" hidden>戻る</button>
+      <h2 id="termTitle">用語ページ</h2>
+      <button class="sheet-close" id="termClose" type="button">閉じる</button>
+    </header>
+    <div class="sheet-body term-body" id="termBody"></div>
   </div>
 </div>
 

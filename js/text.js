@@ -1,11 +1,14 @@
 // 解説の文を画面に出す。「**」は外し、表（| で始まる行が2行以上）は表にする（iPhone 版 RichPart と同じ決まり）。
-// 用語ページへのリンクは次の段（用語ページ）で足す。足す時は inline() の中で言葉を探す。
+// 用語ページの言葉には、terms.js が差し込む linker でリンクを付ける（解説→用語の一方通行）。
 
 let linker = null;
-/** 用語ページの言葉にリンクを付ける関数を差し込む（次の段） */
+/** 用語ページの言葉にリンクを付ける関数を差し込む（用語データを読み終えた時） */
 export function setLinker(fn) { linker = fn; }
 
+let custom = null; // rich() に inline を渡された時だけ使う（用語ページの文：太字とリンクがもう書いてある）
+
 function inline(parent, text) {
+  if (custom) { custom(parent, text); return; }
   if (linker) { linker(parent, text); return; }
   parent.appendChild(document.createTextNode(text));
 }
@@ -26,9 +29,16 @@ function isSeparator(line) {
   return cells(line).every((c) => /^:?-{2,}:?$/.test(c));
 }
 
-/** text を box の中に、段落と表で並べる */
-export function rich(box, text, { className = '' } = {}) {
-  const lines = String(text || '').replace(/\*\*/g, '').split('\n');
+/** text を box の中に、段落と表で並べる。inline を渡すと、文の中はその関数で描く（「**」も外さない） */
+export function rich(box, text, { className = '', inline: fn = null } = {}) {
+  const keep = custom;
+  custom = fn;
+  try { richBody(box, text, className, !!fn); } finally { custom = keep; }
+}
+
+function richBody(box, text, className, keepBold) {
+  const raw = String(text || '');
+  const lines = (keepBold ? raw : raw.replace(/\*\*/g, '')).split('\n');
   let i = 0;
   let para = [];
   const flush = () => {

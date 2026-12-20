@@ -8,6 +8,8 @@ import { forget as forgetImages, closeGallery, prepareAll, needsConversion } fro
 import { closeSheet, sheetOpen } from './detail.js';
 import { initMaru, refreshTitle as refreshMaru, bestFor as maruBest, quit as quitMaru, playing as maruPlaying } from './maru.js';
 import { initRush, refreshTitle as refreshRush, homeInfo as rushInfo, quit as quitRush, playing as rushPlaying } from './rush.js';
+import { initReview, openReview, stopReview, status as reviewStatus } from './review.js';
+import { loadTerms, openTermList, termCount, syncTerms } from './terms.js';
 import { el } from './text.js';
 import { toast } from './ui.js';
 
@@ -19,10 +21,12 @@ const screens = {
   rushTitle: document.getElementById('scrRushTitle'),
   rushGame: document.getElementById('scrRushGame'),
   rushResult: document.getElementById('scrRushResult'),
+  review: document.getElementById('scrReview'),
 };
 let current = 'home';
 
 function display(name) {
+  if (current === 'review' && name !== 'review') stopReview();
   current = name;
   for (const [k, s] of Object.entries(screens)) s.hidden = k !== name;
   if (name === 'home') renderHome();
@@ -51,9 +55,13 @@ const nav = {
 
 window.addEventListener('popstate', (e) => {
   if (closeGallery()) return;
+  // 用語ページは1枚ずつ戻る
+  if (syncTerms((e.state && e.state.term) || 0)) return;
   if (sheetOpen()) { closeSheet(); return; }
   const target = (e.state && e.state.screen) || 'home';
   if (target === current) return;
+  // 終わった今日の復習には戻らない（進むボタンなど）
+  if (target === 'review') { history.replaceState({ screen: 'home' }, ''); display('home'); return; }
   // 遊んでいる途中で戻ったら、その回はやめる（記録しない）
   if (current === 'mbGame' && quitMaru()) { display('mbTitle'); history.replaceState({ screen: 'mbTitle' }, ''); return; }
   if (current === 'rushGame' && quitRush()) { display('rushTitle'); history.replaceState({ screen: 'rushTitle' }, ''); return; }
@@ -73,9 +81,10 @@ document.addEventListener('visibilitychange', () => {
   // 回を打ち切って、1つ前（タイトル）の履歴へ戻る。くわしく・図を開いていたら、それも閉じる
   if ((maruPlaying() && quitMaru()) || (rushPlaying() && quitRush())) {
     closeGallery();
-    if (sheetOpen()) closeSheet();
     const st = history.state || {};
-    history.go(-(1 + (st.sheet ? 1 : 0) + (st.gallery ? 1 : 0)));
+    syncTerms(0);
+    if (sheetOpen()) closeSheet();
+    history.go(-(1 + (st.sheet ? 1 : 0) + (st.gallery ? 1 : 0) + (st.term || 0)));
   }
 });
 
@@ -105,7 +114,19 @@ function homeMarkup() {
     <p class="entry-wait" data-r="rushWait" hidden></p>
     <svg class="entry-mark" viewBox="0 0 200 110" aria-hidden="true"><rect class="paper" x="18" y="8" width="104" height="94" rx="4"/><path class="line" d="M36 36 H104 M36 56 H104 M36 76 H84"/><circle class="ring" cx="146" cy="66" r="36"/><text x="146" y="82">優</text></svg>
   </button>
-  <p class="soon">「今日の復習」と「用語ページ」は、次の段で入ります。</p>
+  <div class="tiles">
+    <button class="tile" type="button" data-r="review">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="7" width="20" height="19" rx="3"/><path d="M4 13 H24 M10 4 V9 M18 4 V9"/><circle cx="24" cy="23" r="6.5" class="fill"/><path d="M24 20 V23.4 L26.4 24.8"/></svg>
+      <b>今日の復習</b>
+      <small data-r="reviewDetail"></small>
+      <span class="tile-dot" data-r="reviewDot" hidden></span>
+    </button>
+    <button class="tile" type="button" data-r="terms">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7 C9 5.5 13 5.5 16 8 C19 5.5 23 5.5 27 7 V26 C23 24.5 19 24.5 16 27 C13 24.5 9 24.5 5 26 Z"/><path d="M16 8 V27"/></svg>
+      <b>用語ページ</b>
+      <small data-r="termsDetail">読み込んでいます…</small>
+    </button>
+  </div>
   <section class="panel">
     <h3>問題ファイル</h3>
     <p class="status" data-r="packStatus"></p>
@@ -147,6 +168,11 @@ function renderHome() {
   if (r.best > 0) H.rushBest.append(bestCaption(c) + ' ', el('b', '', fmt(r.best)), '点');
   H.rushWait.hidden = !r.waiting;
   H.rushWait.textContent = '間違い直し待ち ' + r.waiting + '問';
+  const rv = reviewStatus();
+  H.reviewDetail.textContent = rv.detail;
+  H.reviewDot.hidden = !rv.waiting;
+  H.review.setAttribute('aria-label', '今日の復習。' + rv.detail.replace(/\n/g, '・'));
+  H.termsDetail.textContent = termCount() ? fmt(termCount()) + '語' : '読み込んでいます…';
   renderPackStatus();
   H.installBox.hidden = !installEvent;
 }
@@ -260,6 +286,11 @@ function initHome() {
   for (const e of screens.home.querySelectorAll('[data-r]')) H[e.dataset.r] = e;
   H.mb.addEventListener('click', () => nav.show('mbTitle'));
   H.rush.addEventListener('click', () => nav.show('rushTitle'));
+  H.review.addEventListener('click', () => {
+    if (openReview()) return;
+    toast('今日の復習はありません。' + reviewStatus().detail.split('\n')[0] + '。');
+  });
+  H.terms.addEventListener('click', () => openTermList());
   H.file.addEventListener('change', () => onPick([...H.file.files]));
   for (const label of [H.pickLabel, H.impLabel]) {
     label.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); label.querySelector('input').click(); } });
@@ -309,11 +340,14 @@ async function boot() {
   initHome();
   initMaru(nav);
   initRush(nav);
+  initReview(nav);
   const imported = await loadImported();
   if (imported && Array.isArray(imported.questions) && imported.questions.length) setBank(imported, 'import');
   else setBank(await loadSample(), 'sample');
   history.replaceState({ screen: 'home' }, '');
   display('home');
+  // 用語ページ（解説の言葉のリンクも）は、ホームを出してから裏で読む
+  loadTerms().then(() => { if (current === 'home') renderHome(); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

@@ -1,6 +1,6 @@
 // 電波が無い所でも開けるように、画面の部品を端末にしまっておく。
 // 新しい版を出す時は VERSION を上げる（上げないと、前の部品のまま動く）。
-const VERSION = 'mrw-2026-12-20a';
+const VERSION = 'mrw-2026-12-25a';
 const SHELL = [
   './',
   'index.html',
